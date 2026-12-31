@@ -11,6 +11,8 @@ component {
     function configure() {
         settings = {
             userServiceClass = "",
+            // The exception types from `retrieveUserById` that log the user out. Any exception does when empty.
+            userNotFoundExceptions = [],
             sessionStorage = "SessionStorage@cbstorages",
             requestStorage = "RequestStorage@cbstorages"
         };

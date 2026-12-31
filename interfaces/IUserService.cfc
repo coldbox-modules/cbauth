@@ -22,7 +22,7 @@ interface{
 	function retrieveUserByUsername( required username );
 
 	/**
-	 * Retrieve a user by unique identifier
+	 * Retrieve a user by unique identifier. Throw an exception if the user can't be found.
 	 *
 	 * @id The unique identifier
 	 *

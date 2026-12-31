@@ -7,11 +7,12 @@ component singleton threadsafe {
 	 **						DI
 	 ********************************************************************* */
 
-	property name="wirebox"            inject="wirebox";
-	property name="interceptorService" inject="coldbox:interceptorService";
-	property name="sessionStorage"     inject="SessionStorage@cbauth";
-	property name="requestStorage"     inject="RequestStorage@cbauth";
-	property name="userServiceClass"   inject="coldbox:setting:userServiceClass@cbauth";
+	property name="wirebox"                inject="wirebox";
+	property name="interceptorService"     inject="coldbox:interceptorService";
+	property name="sessionStorage"         inject="SessionStorage@cbauth";
+	property name="requestStorage"         inject="RequestStorage@cbauth";
+	property name="userServiceClass"       inject="coldbox:setting:userServiceClass@cbauth";
+	property name="userNotFoundExceptions" inject="coldbox:setting:userNotFoundExceptions@cbauth";
 
 	/* *********************************************************************
 	 **						Static Vars
@@ -33,10 +34,18 @@ component singleton threadsafe {
 	public void function logout( boolean quiet = false ) {
 		// Annouce pre logout with or without user
 		if ( !arguments.quiet ) {
-			variables.interceptorService.announce(
-				"preLogout",
-				{ user: isLoggedIn() ? getUser() : javacast( "null", "" ) }
-			);
+			var logoutData = { user: javacast( "null", "" ) };
+			if ( isLoggedIn() ) {
+				try {
+					logoutData.user = getUser();
+				} catch ( any e ) {
+					// a logout always ends the login, even when
+					// `getUser` would have kept it
+					variables.sessionStorage.delete( variables.USER_ID_KEY );
+					rethrow;
+				}
+			}
+			variables.interceptorService.announce( "preLogout", logoutData );
 		}
 
 		// cleanup
@@ -153,6 +162,9 @@ component singleton threadsafe {
 	/**
 	 * Get the currently logged in user object
 	 *
+	 * If the user service throws, the exception is rethrown and the user is logged out,
+	 * unless `userNotFoundExceptions` is set and doesn't list the exception's type.
+	 *
 	 * @throws NoUserLoggedIn : If the user is not logged in
 	 *
 	 * @return User
@@ -165,7 +177,9 @@ component singleton threadsafe {
 				// if there was a problem retrieving the user,
 				// remove the key from the sessionStorage so we
 				// don't keep trying to log in the user.
-				variables.sessionStorage.delete( variables.USER_ID_KEY );
+				if ( isUserNotFound( e ) ) {
+					variables.sessionStorage.delete( variables.USER_ID_KEY );
+				}
 				rethrow;
 			}
 
@@ -215,6 +229,17 @@ component singleton threadsafe {
 		}
 
 		return variables.userService;
+	}
+
+	/**
+	 * Verify if an exception from the user service means the user is gone, as opposed to
+	 * a temporary problem like a database timeout. Every exception does by default.
+	 *
+	 * @exception The exception thrown when retrieving the user
+	 */
+	private boolean function isUserNotFound( required any exception ) {
+		return variables.userNotFoundExceptions.isEmpty() ||
+		variables.userNotFoundExceptions.findNoCase( arguments.exception.type ) > 0;
 	}
 
 }
