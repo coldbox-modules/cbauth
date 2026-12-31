@@ -15,6 +15,7 @@ component extends="testbox.system.BaseSpec" {
 				auth.$property( propertyName = "interceptorService", mock = interceptorServiceMock );
 				auth.$property( propertyName = "sessionStorage", mock = sessionStorageMock );
 				auth.$property( propertyName = "requestStorage", mock = requestStorageMock );
+				auth.$property( propertyName = "userNotFoundExceptions", mock = [] );
 			} );
 
 			afterEach( function() {
@@ -187,6 +188,57 @@ component extends="testbox.system.BaseSpec" {
 							1,
 							"[get] should only have been called once."
 						);
+					} );
+				} );
+
+				describe( "when the user can't be retrieved", function() {
+					beforeEach( function() {
+						requestStorageMock.$( "exists", false ).$( "delete", true );
+						sessionStorageMock.$( "exists", true ).$( "get", 1 );
+					} );
+
+					it( "logs the user out after any exception by default", function() {
+						failToRetrieveUser( "DatabaseTimeout" );
+
+						expect( function() {
+							auth.getUser();
+						} ).toThrow( "DatabaseTimeout" );
+
+						expect( sessionStorageMock.$once( "delete" ) ).toBeTrue();
+					} );
+
+					it( "logs the user out after one of the userNotFoundExceptions", function() {
+						auth.$property( propertyName = "userNotFoundExceptions", mock = [ "UserNotFound" ] );
+						failToRetrieveUser( "usernotfound" );
+
+						expect( function() {
+							auth.getUser();
+						} ).toThrow( "usernotfound" );
+
+						expect( sessionStorageMock.$once( "delete" ) ).toBeTrue();
+					} );
+
+					it( "keeps the user logged in after any other exception when userNotFoundExceptions is set", function() {
+						auth.$property( propertyName = "userNotFoundExceptions", mock = [ "UserNotFound" ] );
+						failToRetrieveUser( "DatabaseTimeout" );
+
+						expect( function() {
+							auth.getUser();
+						} ).toThrow( "DatabaseTimeout" );
+
+						expect( sessionStorageMock.$never( "delete" ) ).toBeTrue();
+						expect( requestStorageMock.$never( "set" ) ).toBeTrue();
+					} );
+
+					it( "still logs the user out on logout, whatever the exception", function() {
+						auth.$property( propertyName = "userNotFoundExceptions", mock = [ "UserNotFound" ] );
+						failToRetrieveUser( "DatabaseTimeout" );
+
+						expect( function() {
+							auth.logout();
+						} ).toThrow( "DatabaseTimeout" );
+
+						expect( sessionStorageMock.$once( "delete" ) ).toBeTrue();
 					} );
 				} );
 
@@ -466,6 +518,15 @@ component extends="testbox.system.BaseSpec" {
 	function setUpUserService() {
 		variables.userServiceMock = getMockBox().createStub();
 		userServiceMock.$( "retrieveUserByUsername", userMock );
+	}
+
+	function failToRetrieveUser( required string type ) {
+		userServiceMock.$(
+			method         = "retrieveUserById",
+			throwException = true,
+			throwType      = arguments.type,
+			throwMessage   = "The user could not be retrieved"
+		);
 	}
 
 }

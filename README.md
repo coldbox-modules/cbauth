@@ -29,6 +29,23 @@ These will be used inside `AuthenticationService`.  By default, these are
 Interfaces are provided in the `models` folder for reference when building
 your own.  (Your storage classes do not need to formally implement the interface.)
 
+### Keeping users logged in when a user can't be retrieved
+
+By default, any exception thrown by `retrieveUserById` logs the user out, so a user that no longer exists doesn't stay in the session.  That includes temporary problems, like a database deadlock or timeout.
+
+Set `userNotFoundExceptions` to the exception types your user service throws when a user is really gone.  Only those log the user out.  Any other exception is still thrown, but the user stays logged in and is retrieved again on the next request.
+
+```js
+moduleSettings = {
+    cbauth = {
+        userServiceClass = "UserService",
+        userNotFoundExceptions = [ "UserNotFound" ]
+    }
+};
+```
+
+The types must match exactly, ignoring case.  A `logout()` always logs the user out.
+
 ## Usage
 
 You can inject the `authenticationService` using WireBox.
@@ -122,6 +139,8 @@ Returns whether a user is logged out of the system.
 Returns the currently logged in user component.
 
 If there is no logged in user, it throws a `NoUserLoggedIn` exception.
+
+If the user can't be retrieved, the exception from your user service is rethrown.  See [Keeping users logged in when a user can't be retrieved](#keeping-users-logged-in-when-a-user-cant-be-retrieved) for when that logs the user out.
 
 Additionally, it sets the user in the `request` scope so subsequent calls to `getUser` don't re-fetch the user from the database or other permanent storage.
 
